@@ -70,13 +70,30 @@ data:
             include:
               - 'metrics'
               - 'health'
-              - 'env'
-        enabled-by-default: on
+              - 'prometheus'
+        access:
+          default: read_only
+      endpoint:
+        prometheus:
+          access: read_only
+      metrics:
+        tags:
+          application: ${spring.application.name}
+          environment: ${spring.profiles.active}
+      prometheus:
+        metrics:
+          export:
+            enabled: true
+
+    springdoc:
+      api-docs:
+        enabled: false
+      swagger-ui:
+        enabled: false
 
     sureness:
       container: jakarta_servlet
       auths:
-        - digest
         - basic
         - jwt
       jwt:
@@ -97,33 +114,36 @@ data:
           max-lifetime: 120000
       jpa:
         show-sql: false
-        database-platform: org.eclipse.persistence.platform.database.PostgreSQLPlatform
         database: postgresql
+        hibernate:
+          ddl-auto: update
         properties:
-          eclipselink:
-            logging:
-              level: SEVERE
+          hibernate:
+            format_sql: true
+            dialect: org.hibernate.dialect.PostgreSQLDialect
       flyway:
         enabled: true
         clean-disabled: true
         baseline-on-migrate: true
         baseline-version: 1
         locations:
-          - classpath:db/migration/{vendor}
+          - classpath:db/migration/postgresql
       mail:
         # Attention: this is mail server address.
         host: smtp.qq.com
         username: tancloud@qq.com
         # Attention: this is not email account password, this requires an email authorization code
         password: your-password
-        #Attention: Tencent mail smtps 465,smtp 587
-        port: 587
+        # Mailbox smtp server port, eg: qq-mailbox is 465, qq-exmail is 587
+        port: 465
         properties:
           mail:
             smtp:
               socketFactoryClass: javax.net.ssl.SSLSocketFactory
               ssl:
                 enable: true
+              starttls:
+                enable: false
 
     common:
       queue:
@@ -221,71 +241,158 @@ data:
 
 
   sureness.yml: |+
+    # Licensed to the Apache Software Foundation (ASF) under one or more
+    # contributor license agreements.  See the NOTICE file distributed with
+    # this work for additional information regarding copyright ownership.
+    # The ASF licenses this file to You under the Apache License, Version 2.0
+    # (the "License"); you may not use this file except in compliance with
+    # the License.  You may obtain a copy of the License at
+    #
+    #     http://www.apache.org/licenses/LICENSE-2.0
+    #
+    # Unless required by applicable law or agreed to in writing, software
+    # distributed under the License is distributed on an "AS IS" BASIS,
+    # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+    # See the License for the specific language governing permissions and
+    # limitations under the License.
+
+    ## -- sureness.yml account source -- ##
+
+    # config the resource restful api that need auth protection, base rbac
+    # rule: api===method===role
+    # eg: /api/v1/source1===get===[admin] means /api/v2/host===post support role[admin] access.
+    # eg: /api/v1/source2===get===[] means /api/v1/source2===get can not access by any role.
     resourceRole:
-      - /api/account/auth/refresh===post===[admin,user,guest]
-      - /api/apps/**===get===[admin,user,guest]
-      - /api/monitor/**===get===[admin,user,guest]
-      - /api/monitor/**===post===[admin,user]
-      - /api/monitor/**===put===[admin,user]
-      - /api/monitor/**===delete==[admin]
-      - /api/monitors/**===get===[admin,user,guest]
-      - /api/monitors/**===post===[admin,user]
-      - /api/monitors/**===put===[admin,user]
+      - /h2-console/**===*===[admin]
+      - /api/account/auth/refresh===post===[admin]
+      - /api/apps/**===get===[admin]
+      # the define yml routes persist the global collection templates
+      # All template authoring operations are administrator-only.
+      - /api/apps/**===post===[admin]
+      - /api/apps/**===put===[admin]
+      - /api/apps/**===delete===[admin]
+      - /api/monitor/**===get===[admin]
+      - /api/monitor/**===post===[admin]
+      - /api/monitor/**===put===[admin]
+      - /api/monitor/**===delete===[admin]
+      - /api/monitors/export===get===[admin]
+      - /api/monitors/export/all===get===[admin]
+      - /api/monitors/import===post===[admin]
+      - /api/monitors/**===get===[admin]
+      - /api/monitors/**===post===[admin]
+      - /api/monitors/**===put===[admin]
       - /api/monitors/**===delete===[admin]
-      - /api/alert/**===get===[admin,user,guest]
-      - /api/alert/**===post===[admin,user]
-      - /api/alert/**===put===[admin,user]
+      - /api/alert/define/preview/**===get===[admin]
+      - /api/alert/define/**===get===[admin]
+      - /api/alert/define===post===[admin]
+      - /api/alert/define===put===[admin]
+      - /api/alert/defines/**===get===[admin]
+      - /api/alert/defines/**===post===[admin]
+      - /api/alert/**===get===[admin]
+      - /api/alert/**===post===[admin]
+      - /api/alert/**===put===[admin]
       - /api/alert/**===delete===[admin]
-      - /api/alerts/**===get===[admin,user,guest]
-      - /api/alerts/**===post===[admin,user]
-      - /api/alerts/**===put===[admin,user]
+      - /api/alerts/**===get===[admin]
+      - /api/alerts/**===post===[admin]
+      - /api/alerts/**===put===[admin]
       - /api/alerts/**===delete===[admin]
-      - /api/notice/**===get===[admin,user,guest]
-      - /api/notice/**===post===[admin,user]
-      - /api/notice/**===put===[admin,user]
+      - /api/notice/**===get===[admin]
+      - /api/notice/**===post===[admin]
+      - /api/notice/**===put===[admin]
       - /api/notice/**===delete===[admin]
-      - /api/tag/**===get===[admin,user,guest]
-      - /api/tag/**===post===[admin,user]
-      - /api/tag/**===put===[admin,user]
+      - /api/tag/**===get===[admin]
+      - /api/tag/**===post===[admin]
+      - /api/tag/**===put===[admin]
       - /api/tag/**===delete===[admin]
-      - /api/summary/**===get===[admin,user,guest]
-      - /api/summary/**===post===[admin,user]
-      - /api/summary/**===put===[admin,user]
+      - /api/summary/**===get===[admin]
+      - /api/summary/**===post===[admin]
+      - /api/summary/**===put===[admin]
       - /api/summary/**===delete===[admin]
-      - /api/collector/**===get===[admin,user,guest]
-      - /api/collector/**===post===[admin,user]
-      - /api/collector/**===put===[admin,user]
+      - /api/collector/**===get===[admin]
+      - /api/collector/**===post===[admin]
+      - /api/collector/**===put===[admin]
       - /api/collector/**===delete===[admin]
-      - /api/status/page/**===get===[admin,user,guest]
-      - /api/status/page/**===post===[admin,user]
-      - /api/status/page/**===put===[admin,user]
+      - /api/plugin/**===get===[admin]
+      - /api/plugin/**===post===[admin]
+      - /api/plugin/**===put===[admin]
+      - /api/plugin/**===delete===[admin]
+      # the secret config holds the jwt signing key and the aes key protecting stored
+      # credentials, so it stays admin only and is additionally refused by the controller
+      - /api/config/secret===get===[admin]
+      - /api/config/secret===post===[admin]
+      # the mute toggle sits in the notification widget every signed in user sees
+      - /api/config/mute===post===[admin]
+      - /api/config/**===get===[admin]
+      - /api/config/**===post===[admin]
+      - /api/config/**===put===[admin]
+      - /api/config/**===delete===[admin]
+      # queue depth of the hertzbeat process itself, operational data
+      - /api/metrics===get===[admin]
+      # per account metric favourites rendered on the monitor pages
+      - /api/metrics/**===get===[admin]
+      - /api/metrics/**===post===[admin]
+      - /api/metrics/**===delete===[admin]
+      - /api/label/**===get===[admin]
+      - /api/label/**===post===[admin]
+      - /api/label/**===put===[admin]
+      - /api/label/**===delete===[admin]
+      # the storage availability probe is read by every monitor page, while the query
+      # route forwards a raw promql expression straight to the time series database
+      - /api/warehouse/**===get===[admin]
+      - /api/warehouse/query===post===[admin]
+      - /api/v2/alerts===post===[admin,user]
+      - /api/status/page/**===get===[admin]
+      - /api/status/page/**===post===[admin]
+      - /api/status/page/**===put===[admin]
       - /api/status/page/**===delete===[admin]
-      - /api/grafana/**===get===[admin,user,guest]
-      - /api/grafana/**===post===[admin,user]
-      - /api/grafana/**===put===[admin,user]
+      - /api/grafana/**===get===[admin]
+      - /api/grafana/**===post===[admin]
+      - /api/grafana/**===put===[admin]
       - /api/grafana/**===delete===[admin]
-      - /api/bulletin/**===get===[admin,user,guest]
-      - /api/bulletin/**===post===[admin,user]
-      - /api/bulletin/**===put===[admin,user]
+      - /api/bulletin/**===get===[admin]
+      - /api/bulletin/**===post===[admin]
+      - /api/bulletin/**===put===[admin]
       - /api/bulletin/**===delete===[admin]
       - /api/mcp/**===get===[admin]
       - /api/mcp/**===post===[admin]
-      - /api/chat/**===get===[admin,user]
+      - /api/chat/**===get===[admin]
       - /api/chat/**===post===[admin]
+      - /api/ai/**===get===[admin]
+      - /api/ai/**===post===[admin]
+      - /api/ai/**===put===[admin]
+      - /api/ai/**===delete===[admin]
+      - /api/otlp/v1/**===post===[admin,user]
+      # deprecated 1.8.x OTLP log aliases, forwarded to /api/otlp/v1/logs, removed in 2.0
+      - /api/logs/otlp/**===post===[admin,user]
       - /api/logs/ingest/**===post===[admin,user]
+      - /api/observability/logs===delete===[admin]
+      - /api/observability/**===get===[admin]
+      - /api/account/token===get===[admin]
+      - /api/account/token/**===post===[admin]
+      - /api/account/token/**===delete===[admin]
+      # The OpenAPI document is a map of every route, parameter and model, so it is
+      # scoped like any other administrative resource instead of being anonymous
+      - /v3/api-docs/**===get===[admin]
+      - /v3/api-docs.yaml===get===[admin]
+      - /v3/api-docs.yaml/**===get===[admin]
+      - /v2/api-docs/**===get===[admin]
+      - /swagger-resources/**===get===[admin]
+      # spring boot actuator exposes jvm, http and datasource internals for scraping
+      - /actuator/**===get===[admin]
+      # the alert stream carries full alert payloads and the manager stream carries import
+      # progress; both are scoped like the log stream above rather than left anonymous
+      - /api/alert/sse/**===get===[admin]
+      - /api/manager/sse/**===get===[admin]
 
     # config the resource restful api that need bypass auth protection
     # rule: api===method
     # eg: /api/v1/source3===get means /api/v1/source3===get can be access by anyone, no need auth.
     excludedResource:
-      - /api/alert/sse/**===*
-      - /api/logs/sse/**===*
       - /api/account/auth/**===*
       - /api/i18n/**===get
       - /api/apps/hierarchy===get
       - /api/push/**===*
       - /api/status/page/public/**===*
-      - /api/manager/sse/**===*
       # web ui resource
       - /===get
       - /assets/**===get
@@ -297,6 +404,9 @@ data:
       - /passport/**===get
       - /status/**===get
       - /log/**===get
+      - /observability/**===get
+      - /metrics/**===get
+      - /trace/**===get
       - /**/*.html===get
       - /**/*.js===get
       - /**/*.css===get
@@ -309,17 +419,10 @@ data:
       - /**/*.json===get
       - /**/*.woff===get
       - /**/*.eot===get
-      # swagger ui resource
-      - /swagger-resources/**===get
-      - /v2/api-docs===get
-      - /v3/api-docs===get
-      # h2 database
-      - /h2-console/**===*
 
-    # account info config
-    # eg: admin has role [admin,user], password is hertzbeat
-    # eg: tom has role [user], password is hertzbeat
-    # eg: lili has role [guest], plain password is lili, salt is 123, salted password is 1A676730B0C7F54654B0E09184448289
+    # account info config refer the https://hertzbeat.apache.org/docs/start/account-modify
+    # Management supports admin only. Existing non-admin accounts must be manually reviewed.
+    # Legacy user roles in ingestion rules above are machine-compatibility exceptions only.
     account:
       - appId: {{ .Values.manager.account.username }}
         credential: {{ .Values.manager.account.password }}
